@@ -1779,7 +1779,7 @@ function obsConnect() {
   ws.onmessage = async ev => {
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
     if (m.op === 0) {
-      const d = { rpcVersion: 1, eventSubscriptions: 0 };
+      const d = { rpcVersion: 1, eventSubscriptions: 10 };
       if (m.d.authentication) {
         if (!obsCfg.pass) { obsStatus('Falta a senha'); try { ws.close(); } catch (e) {} return; }
         const secret = await b64sha(obsCfg.pass + m.d.authentication.salt);
@@ -1787,6 +1787,11 @@ function obsConnect() {
       }
       ws.send(JSON.stringify({ op: 1, d }));
     } else if (m.op === 2) { obsReady = true; obsStatus('Conectada', true); obsLoadInputs(); }
+    else if (m.op === 5) {
+      const t = m.d.eventType, ed = m.d.eventData || {};
+      if (t === 'InputNameChanged' && ed.oldInputName === obsCfg.mic) { obsCfg.mic = ed.inputName; saveObs(); }
+      if (['CurrentSceneCollectionChanged', 'InputNameChanged', 'InputCreated', 'InputRemoved'].includes(t)) { clearTimeout(obsReloadT); obsReloadT = setTimeout(obsLoadInputs, 600); }
+    }
     else if (m.op === 7) { const p = obsPend.get(m.d.requestId); if (p) { obsPend.delete(m.d.requestId); m.d.requestStatus.result ? p.res(m.d.responseData || {}) : p.rej(m.d.requestStatus); } }
   };
   ws.onclose = ev => {
@@ -1805,6 +1810,8 @@ function obsReq(type, data) {
     setTimeout(() => { if (obsPend.has(id)) { obsPend.delete(id); rej(new Error('timeout')); } }, 4000);
   });
 }
+let obsReloadT = null;
+const obsShouldMute = () => vs.fx !== 'obs' && !!micStream;
 async function obsLoadInputs() {
   try {
     const r = await obsReq('GetInputList');
@@ -1812,9 +1819,13 @@ async function obsLoadInputs() {
     const sel = $('#obsMic'); sel.textContent = '';
     sel.append(el('option', { value: '', text: 'Escolha o microfone' }));
     ins.forEach(i => sel.append(el('option', { value: i.inputName, text: i.inputName })));
-    if (!obsCfg.mic) { const g = ins.find(i => /wasapi_input_capture/.test(i.inputKind || '')); if (g) { obsCfg.mic = g.inputName; saveObs(); } }
+    if (!ins.some(i => i.inputName === obsCfg.mic)) {
+      const notMesa = i => !/mesa de som|cable/i.test(i.inputName);
+      const g = ins.find(i => notMesa(i) && /maono|microfone|mic/i.test(i.inputName)) || ins.find(i => notMesa(i) && /wasapi_input_capture/.test(i.inputKind || ''));
+      if (g) { obsCfg.mic = g.inputName; saveObs(); }
+    }
     sel.value = obsCfg.mic;
-    if (vs.fx === 'obs') obsSetMicMute(false);
+    obsSetMicMute(obsShouldMute());
   } catch (e) {}
 }
 async function obsSetMicMute(m) {
