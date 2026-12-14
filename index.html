@@ -1,5 +1,5 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>body{margin:0}</style></head><body>
-<title>Mesa Garbone</title>
+<title>Mesa Garbone</title><meta name="claude:search" content="Mesa de som para lives: painel escuro com botões de sons, memes e vinhetas, efeitos de voz com ajustes e controle pelo celular. Funciona como uma soundboard e um modulador de voz, parecido com Voicemod, que manda o áudio para o OBS.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -809,7 +809,7 @@ function applyVoice() {
 
 /* ---------- Efeitos de voz ---------- */
 const FX = [
-  { id: 'obs', name: 'Sem efeito (voz do OBS)' }, { id: 'mulher', name: 'Voz de mulher' }, { id: 'grave', name: 'Voz grossa' },
+  { id: 'obs', name: 'Sem efeito (voz do OBS)' }, { id: 'mulher', name: 'Voz de mulher' }, { id: 'velho', name: 'Voz de velho' }, { id: 'velha', name: 'Voz de velha' }, { id: 'grave', name: 'Voz grossa' },
   { id: 'fina', name: 'Esquilo' }, { id: 'robo', name: 'Robô' }, { id: 'radio', name: 'Rádio da polícia' }, { id: 'eco', name: 'Eco' }, { id: 'caverna', name: 'Caverna' },
   { id: 'monstro', name: 'Monstro' }, { id: 'crianca', name: 'Criança' }, { id: 'alien', name: 'Alienígena' }, { id: 'telefone', name: 'Telefone' },
   { id: 'megafone', name: 'Megafone' }, { id: 'estadio', name: 'Estádio' }, { id: 'banheiro', name: 'Banheiro' }, { id: 'bebado', name: 'Bêbado' },
@@ -852,6 +852,8 @@ const TREM = (def, n = 'Rosnado') => ({ k: 'trem', n, min: 0, max: 40, step: 1, 
 const DRIVE = (max, def) => ({ k: 'drive', n: 'Distorção', min: 0, max, step: 1, def, fmt: v => Math.round(v) });
 const FXP = {
   mulher: [PITCH(1.2, 2, 1.6), TIMBRE(1, 1.4, 1.17), { k: 'body', n: 'Tirar o grave', min: 60, max: 300, step: 5, def: 140, fmt: v => v + ' Hz' }, { k: 'bright', n: 'Brilho', min: 0, max: 10, step: .5, def: 3, fmt: v => '+' + v + ' dB' }],
+  velho: [PITCH(.75, 1.15, .93), TIMBRE(.8, 1.1, .94), { k: 'tremor', n: 'Tremedeira', min: 0, max: 1, step: .01, def: .55, fmt: v => Math.round(v * 100) + '%' }, { k: 'air', n: 'Rouquidão', min: 0, max: 4, step: .1, def: 1.4, fmt: v => Math.round(v / 4 * 100) + '%' }],
+  velha: [PITCH(1, 1.6, 1.28), TIMBRE(.95, 1.35, 1.1), { k: 'tremor', n: 'Tremedeira', min: 0, max: 1, step: .01, def: .6, fmt: v => Math.round(v * 100) + '%' }, { k: 'air', n: 'Rouquidão', min: 0, max: 4, step: .1, def: 1.2, fmt: v => Math.round(v / 4 * 100) + '%' }],
   gigante: [PITCH(.3, .7, .5), TIMBRE(.5, .9, .65), SIZE(1, 8, 4.5), MIXP(.6)],
   anjo: [PITCH(.9, 1.5, 1.12), TIMBRE(.9, 1.3, 1.08), SIZE(2, 8, 5), MIXP(.8, 1.5)],
   zumbi: [PITCH(.6, 1, .82), TIMBRE(.65, 1, .78), DRIVE(60, 18), TREM(9, 'Engasgo')],
@@ -939,6 +941,13 @@ function setFx(id, keepEditor) {
     mix.connect(shaper(3)).connect(O); const [cv, w] = reverb(2.5, q('mix')); mix.connect(cv); w.connect(O);
   } else if (id === 'mulher') {
     I.connect(filt('highpass', q('body'), .7)).connect(pitch(q('pitch'), q('formant'))).connect(filt('highshelf', 3200, null, q('bright'))).connect(gain(1.1)).connect(O);
+  } else if (id === 'velho' || id === 'velha') {
+    const tr = q('tremor'), hz = id === 'velho' ? 5.2 : 6.3;
+    const p = pitch(q('pitch'), q('formant')); I.connect(p);
+    const d = mk(ctx.createDelay(.1)); d.delayTime.value = .012; lfo(hz, tr * .0016, d.delayTime); lfo(hz * .43, tr * .0007, d.delayTime);
+    const amp = gain(1 - .22 * tr); lfo(hz, .22 * tr, amp.gain);
+    p.connect(filt('highpass', id === 'velho' ? 140 : 220, .7)).connect(d).connect(filt('peaking', 1800, 1.2, 3)).connect(filt('lowpass', id === 'velho' ? 3600 : 4200, .7)).connect(shaper(3)).connect(amp).connect(gain(.95)).connect(O);
+    whisper(p, q('air')).connect(filt('lowpass', 5000, .7)).connect(gain(.35)).connect(O);
   } else if (id === 'gigante') {
     const p = pitch(q('pitch'), q('formant')); I.connect(p).connect(filt('lowshelf', 180, null, 6)).connect(O); const [cv, w] = reverb(q('size'), q('mix')); p.connect(cv); w.connect(O);
   } else if (id === 'anjo') {
